@@ -161,5 +161,12 @@ app.patch("/api/admin/coupons/:id/result", admin, (req, res) => {
   c.result = req.body.result; c.settledAt = Date.now(); save(); res.json(c);
 });
 
-app.use(express.static(path.join(__dirname, "public")));
+const PUBDIR = path.join(__dirname, "public");
+if (fs.existsSync(PUBDIR)) app.use(express.static(PUBDIR));
+else {
+  const send = f => (req, res) => res.sendFile(path.join(__dirname, f));
+  app.get(["/", "/index.html"], send("index.html"));
+  app.get("/admin.html", send("admin.html"));
+  app.get("/logo.svg", send("logo.svg"));
+}
 app.listen(process.env.PORT || 3000, () => console.log("PronoClair en ligne"));
