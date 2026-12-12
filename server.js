@@ -42,8 +42,14 @@ const auth = (req, res, next) => {
     next();
   } catch { res.status(401).json({ error: "Non connecté" }); }
 };
-const admin = (req, res, next) =>
-  req.headers["x-admin-key"] === process.env.ADMIN_KEY ? next() : res.status(403).json({ error: "Interdit" });
+const admin = (req, res, next) => {
+  const expected = Buffer.from((process.env.ADMIN_KEY || "").trim());
+  if (!expected.length) return res.status(403).json({ error: "ADMIN_KEY n'est pas définie sur le serveur (Render > Environment)" });
+  const given = Buffer.from(String(req.headers["x-admin-key"] || "").trim());
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected))
+    return res.status(403).json({ error: "Clé admin incorrecte" });
+  next();
+};
 const token = u => jwt.sign({ id: u.id }, SECRET, { expiresIn: "30d" });
 
 app.post("/api/register", limit(10), async (req, res) => {
@@ -164,6 +170,8 @@ app.patch("/api/admin/coupons/:id/result", admin, (req, res) => {
 const PUBDIR = path.join(__dirname, "public");
 if (fs.existsSync(PUBDIR)) app.use(express.static(PUBDIR));
 else {
+  // Dépôt « aplati » (pas de dossier public) : on ne sert que les 3 fichiers du site,
+  // jamais le code du serveur ni la base de données.
   const send = f => (req, res) => res.sendFile(path.join(__dirname, f));
   app.get(["/", "/index.html"], send("index.html"));
   app.get("/admin.html", send("admin.html"));
